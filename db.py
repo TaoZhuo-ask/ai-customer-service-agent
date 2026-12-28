@@ -1,7 +1,10 @@
-﻿import sqlite3
+import os
+import sqlite3
+
+DB_PATH = os.getenv("CS_DB_PATH", "cs.db")
 
 def get_conn():
-    conn = sqlite3.connect("cs.db")
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -37,3 +40,4 @@ if __name__ == "__main__":
     init_db()
     c = get_conn()
     print("orders:", [dict(r) for r in c.execute("SELECT * FROM orders").fetchall()])
+    c.close()

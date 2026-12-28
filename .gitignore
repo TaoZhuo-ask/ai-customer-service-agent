@@ -11,6 +11,10 @@ __pycache__/
 cs.db
 *.db
 *.sqlite3
+eval/results.json
+
+# Test / tool caches
+.pytest_cache/
 
 # Dev scratch files
 test_llm.py

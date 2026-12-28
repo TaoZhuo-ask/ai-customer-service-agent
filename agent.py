@@ -1,13 +1,20 @@
-﻿import json
+import json
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
 from db import get_conn
 
 load_dotenv()
-client = OpenAI(base_url=os.getenv("LLM_BASE_URL"), api_key=os.getenv("LLM_API_KEY"))
 MODEL = os.getenv("LLM_MODEL")
 MAX_TOOL_ROUNDS = 5
+
+_client = None
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = OpenAI(base_url=os.getenv("LLM_BASE_URL"), api_key=os.getenv("LLM_API_KEY"))
+    return _client
 
 SYSTEM_PROMPT = """你是店铺的智能客服，语气友好，回答简洁。
 售后规则：
@@ -56,7 +63,8 @@ def run_tool(name, args, session_id):
     conn = get_conn()
     try:
         if name == "get_order":
-            row = conn.execute("SELECT * FROM orders WHERE order_id=?", (args.get("order_id", ""),)).fetchone()
+            order_id = str(args.get("order_id", "")).strip().upper()
+            row = conn.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
             if not row:
                 return json.dumps({"error": "订单不存在"}, ensure_ascii=False)
             return json.dumps(dict(row), ensure_ascii=False)
@@ -72,7 +80,10 @@ def run_tool(name, args, session_id):
     finally:
         conn.close()
 
-def chat(session_id, user_message):
+def chat(session_id, user_message, trace=None):
+    if trace is None:
+        trace = []
+
     conn = get_conn()
     rows = conn.execute(
         "SELECT role, content FROM messages WHERE session_id=? ORDER BY id DESC LIMIT 20",
@@ -87,7 +98,9 @@ def chat(session_id, user_message):
 
     reply = None
     for _ in range(MAX_TOOL_ROUNDS):
-        resp = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOLS)
+        resp = get_client().chat.completions.create(
+            model=MODEL, messages=messages, tools=TOOLS, temperature=0
+        )
         msg = resp.choices[0].message
         if msg.tool_calls:
             messages.append(msg)
@@ -97,6 +110,7 @@ def chat(session_id, user_message):
                 except json.JSONDecodeError:
                     args = {}
                 result = run_tool(tc.function.name, args, session_id)
+                trace.append({"name": tc.function.name, "args": args, "result": result})
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
             continue
         content = (msg.content or "").strip()
@@ -105,8 +119,11 @@ def chat(session_id, user_message):
             break
 
     if reply is None:
-        result = json.loads(run_tool("create_ticket", {"reason": "AI 多轮工具调用后仍无法解决，自动转人工"}, session_id))
-        reply = f"这个问题我暂时无法处理，已为你创建人工工单（工单号 {result['ticket_id']}），人工客服会尽快跟进。"
+        fallback_args = {"reason": "AI 多轮工具调用后仍无法解决，自动转人工"}
+        result = run_tool("create_ticket", fallback_args, session_id)
+        trace.append({"name": "create_ticket", "args": fallback_args, "result": result, "fallback": True})
+        ticket_id = json.loads(result).get("ticket_id", "未知")
+        reply = f"这个问题我暂时无法处理，已为你创建人工工单（工单号 {ticket_id}），人工客服会尽快跟进。"
 
     conn = get_conn()
     conn.execute("INSERT INTO messages(session_id, role, content) VALUES (?,?,?)", (session_id, "assistant", reply))
