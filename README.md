@@ -57,7 +57,7 @@ FastAPI (main.py) ──► agent.chat()
 ### 2. 安装依赖
 
 ```powershell
-git clone <你的仓库地址>
+git clone https://github.com/TaoZhuo-ask/ai-customer-service-agent.git
 cd customer-service-mvp
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
