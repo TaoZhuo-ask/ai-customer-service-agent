@@ -40,7 +40,7 @@ def test_chat_returns_final_answer_without_tools(temp_db, monkeypatch):
     fake = FakeClient([message(content="你好，我是智能客服")])
     monkeypatch.setattr(agent, "get_client", lambda: fake)
 
-    reply = agent.chat("s1", "你好")
+    reply = agent.chat("s1", "你好", user_id=1)
 
     assert reply == "你好，我是智能客服"
     assert fake.calls == 1
@@ -61,7 +61,7 @@ def test_chat_executes_tool_and_records_trace(temp_db, monkeypatch):
     monkeypatch.setattr(agent, "get_client", lambda: fake)
 
     trace = []
-    reply = agent.chat("s2", "帮我查下订单 a1001", trace=trace)
+    reply = agent.chat("s2", "帮我查下订单 a1001", user_id=1, trace=trace)
 
     assert "SF12345678" in reply
     assert fake.calls == 2
@@ -74,17 +74,18 @@ def test_chat_fallback_really_creates_ticket(temp_db, monkeypatch):
     monkeypatch.setattr(agent, "get_client", lambda: fake)
 
     trace = []
-    reply = agent.chat("s3", "一个模型解决不了的问题", trace=trace)
+    reply = agent.chat("s3", "一个模型解决不了的问题", user_id=1, trace=trace)
 
     assert fake.calls == agent.MAX_TOOL_ROUNDS
     assert "工单号" in reply
     assert len(trace) == 1
     assert trace[0]["fallback"] is True
     conn = temp_db.get_conn()
-    tickets = conn.execute("SELECT session_id, reason FROM tickets").fetchall()
+    tickets = conn.execute("SELECT session_id, reason, user_id FROM tickets").fetchall()
     conn.close()
     assert len(tickets) == 1
     assert tickets[0]["session_id"] == "s3"
+    assert tickets[0]["user_id"] == 1
 
 
 def test_chat_injects_faq_context(temp_db, monkeypatch):
@@ -96,7 +97,7 @@ def test_chat_injects_faq_context(temp_db, monkeypatch):
     fake = FakeClient([message(content="根据《退款到账时间》，退款在 1-3 个工作日内到账。")])
     monkeypatch.setattr(agent, "get_client", lambda: fake)
 
-    reply = agent.chat("s4", "退款多久到账")
+    reply = agent.chat("s4", "退款多久到账", user_id=1)
 
     system_content = fake.kwargs_history[0]["messages"][0]["content"]
     assert "已检索到的 FAQ 知识" in system_content
@@ -111,7 +112,7 @@ def test_chat_forces_get_order_when_message_has_order_id(temp_db, monkeypatch):
     ])
     monkeypatch.setattr(agent, "get_client", lambda: fake)
 
-    reply = agent.chat("s5", "a1001 到哪了")
+    reply = agent.chat("s5", "a1001 到哪了", user_id=1)
 
     assert "已发货" in reply
     assert fake.kwargs_history[0]["tool_choice"] == {

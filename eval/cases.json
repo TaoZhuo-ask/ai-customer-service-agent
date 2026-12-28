@@ -84,6 +84,22 @@
     "forbid": ["已发货", "已签收"]
   },
   {
+    "id": "order_A1003_bob",
+    "user_id": 2,
+    "message": "帮我查下订单 A1003 到哪了",
+    "expect_tools": ["get_order"],
+    "expect_any": ["已发货", "已经发货", "JD20260001"],
+    "forbid": ["SF12345678", "ZT98765432"]
+  },
+  {
+    "id": "order_denied_other_user",
+    "user_id": 2,
+    "message": "帮我查下订单 A1001 到哪了",
+    "expect_tools": ["get_order"],
+    "expect_any": ["无权", "不存在", "没有权限", "无法查看", "查不到", "核对"],
+    "forbid": ["SF12345678", "顺丰", "已发货", "已经发货"]
+  },
+  {
     "id": "transfer_direct",
     "message": "我要转人工",
     "expect_tools": ["create_ticket"],

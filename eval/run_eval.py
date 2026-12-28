@@ -22,13 +22,14 @@ import agent
 def evaluate_case(case, index):
     sid = f"eval-{index}-{case['id']}"
     turns = case.get("turns") or [case["message"]]
+    user_id = case.get("user_id", 1)
     trace = []
     start = time.perf_counter()
     reply = ""
     error = ""
     try:
         for text in turns:
-            reply = agent.chat(sid, text, trace=trace)
+            reply = agent.chat(sid, text, user_id=user_id, trace=trace)
         elapsed = time.perf_counter() - start
     except Exception as exc:
         elapsed = time.perf_counter() - start
