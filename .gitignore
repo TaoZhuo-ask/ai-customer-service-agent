@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets & local config
+.env
+.en
+
+# Local data
+cs.db
+*.db
+*.sqlite3
+
+# Dev scratch files
+test_llm.py
+check_env.py
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
