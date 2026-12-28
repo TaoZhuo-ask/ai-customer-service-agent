@@ -7,16 +7,23 @@ from db import get_conn
 load_dotenv()
 client = OpenAI(base_url=os.getenv("LLM_BASE_URL"), api_key=os.getenv("LLM_API_KEY"))
 MODEL = os.getenv("LLM_MODEL")
+MAX_TOOL_ROUNDS = 5
 
 SYSTEM_PROMPT = """你是店铺的智能客服，语气友好，回答简洁。
 售后规则：
 1. 七天无理由退货，商品需未使用。
 2. 发货后 48 小时内可修改收货地址。
 3. 订单一般 48 小时内发货。
+
 你可以做两件事：
 - 用户提供订单号询问进度时，调用 get_order 查询。
 - 用户要求转人工，或你无法解决时，调用 create_ticket。
-不要编造订单信息；查不到就如实说明。"""
+
+回答要求：
+- 只依据工具返回的结果回答，不要编造工具结果里没有的信息。
+- 描述订单时，logistics 是物流信息，其中的单号是"运单号"，不要把它说成"订单号"。
+- 转人工时，告知用户工单号，并说明人工客服会尽快联系；不要编造处理时效，不要自行承诺处理某个具体订单。
+- 查不到订单就如实说明，并请用户核对订单号。"""
 
 TOOLS = [
     {
@@ -54,9 +61,13 @@ def run_tool(name, args, session_id):
                 return json.dumps({"error": "订单不存在"}, ensure_ascii=False)
             return json.dumps(dict(row), ensure_ascii=False)
         if name == "create_ticket":
-            conn.execute("INSERT INTO tickets(session_id, reason) VALUES (?,?)", (session_id, args.get("reason", "")))
+            cur = conn.execute("INSERT INTO tickets(session_id, reason) VALUES (?,?)", (session_id, args.get("reason", "")))
             conn.commit()
-            return json.dumps({"ok": True, "msg": "工单已创建，人工客服会尽快联系你"}, ensure_ascii=False)
+            ticket_id = cur.lastrowid
+            return json.dumps(
+                {"ok": True, "ticket_id": ticket_id, "msg": f"工单已创建（工单号 {ticket_id}），人工客服会尽快联系你"},
+                ensure_ascii=False,
+            )
         return json.dumps({"error": "未知工具"}, ensure_ascii=False)
     finally:
         conn.close()
@@ -74,8 +85,8 @@ def chat(session_id, user_message):
     conn.commit()
     conn.close()
 
-    reply = "抱歉，我这边暂时处理不了，已为你记录转人工。"
-    for _ in range(5):
+    reply = None
+    for _ in range(MAX_TOOL_ROUNDS):
         resp = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOLS)
         msg = resp.choices[0].message
         if msg.tool_calls:
@@ -88,8 +99,14 @@ def chat(session_id, user_message):
                 result = run_tool(tc.function.name, args, session_id)
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
             continue
-        reply = msg.content or ""
-        break
+        content = (msg.content or "").strip()
+        if content:
+            reply = content
+            break
+
+    if reply is None:
+        result = json.loads(run_tool("create_ticket", {"reason": "AI 多轮工具调用后仍无法解决，自动转人工"}, session_id))
+        reply = f"这个问题我暂时无法处理，已为你创建人工工单（工单号 {result['ticket_id']}），人工客服会尽快跟进。"
 
     conn = get_conn()
     conn.execute("INSERT INTO messages(session_id, role, content) VALUES (?,?,?)", (session_id, "assistant", reply))
