@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 import agent
 
 
@@ -8,9 +10,11 @@ class FakeClient:
     def __init__(self, responses):
         self._responses = list(responses)
         self.calls = 0
+        self.kwargs_history = []
         self.chat = SimpleNamespace(completions=self)
 
     def create(self, **kwargs):
+        self.kwargs_history.append(kwargs)
         index = min(self.calls, len(self._responses) - 1)
         self.calls += 1
         return SimpleNamespace(choices=[SimpleNamespace(message=self._responses[index])])
@@ -25,6 +29,11 @@ def tool_call(name, args, call_id="call_1"):
         id=call_id,
         function=SimpleNamespace(name=name, arguments=json.dumps(args, ensure_ascii=False)),
     )
+
+
+@pytest.fixture(autouse=True)
+def no_faq_retrieval(monkeypatch):
+    monkeypatch.setattr(agent, "retrieve_faq_context", lambda query: "")
 
 
 def test_chat_returns_final_answer_without_tools(temp_db, monkeypatch):
@@ -76,3 +85,37 @@ def test_chat_fallback_really_creates_ticket(temp_db, monkeypatch):
     conn.close()
     assert len(tickets) == 1
     assert tickets[0]["session_id"] == "s3"
+
+
+def test_chat_injects_faq_context(temp_db, monkeypatch):
+    monkeypatch.setattr(
+        agent,
+        "retrieve_faq_context",
+        lambda query: "[1] 标题：退款到账时间\n内容：1-3 个工作日",
+    )
+    fake = FakeClient([message(content="根据《退款到账时间》，退款在 1-3 个工作日内到账。")])
+    monkeypatch.setattr(agent, "get_client", lambda: fake)
+
+    reply = agent.chat("s4", "退款多久到账")
+
+    system_content = fake.kwargs_history[0]["messages"][0]["content"]
+    assert "已检索到的 FAQ 知识" in system_content
+    assert "退款到账时间" in system_content
+    assert "1-3 个工作日" in reply
+
+
+def test_chat_forces_get_order_when_message_has_order_id(temp_db, monkeypatch):
+    fake = FakeClient([
+        message(tool_calls=[tool_call("get_order", {"order_id": "A1001"})]),
+        message(content="您的订单已发货。"),
+    ])
+    monkeypatch.setattr(agent, "get_client", lambda: fake)
+
+    reply = agent.chat("s5", "a1001 到哪了")
+
+    assert "已发货" in reply
+    assert fake.kwargs_history[0]["tool_choice"] == {
+        "type": "function",
+        "function": {"name": "get_order"},
+    }
+    assert "tool_choice" not in fake.kwargs_history[1]

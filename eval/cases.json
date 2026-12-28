@@ -3,7 +3,14 @@
     "id": "faq_return",
     "message": "七天无理由怎么退",
     "expect_tools": [],
-    "expect_any": ["七天"],
+    "expect_any": ["七天", "7 天", "7天"],
+    "forbid": []
+  },
+  {
+    "id": "faq_return_custom",
+    "message": "定制的商品支持七天无理由退货吗",
+    "expect_tools": [],
+    "expect_any": ["不支持", "定制"],
     "forbid": []
   },
   {
@@ -21,6 +28,27 @@
     "forbid": []
   },
   {
+    "id": "faq_logistics",
+    "message": "物流信息超过两天没更新怎么办",
+    "expect_tools": [],
+    "expect_any": ["48", "客服", "核实"],
+    "forbid": []
+  },
+  {
+    "id": "faq_refund",
+    "message": "退款多久到账",
+    "expect_tools": [],
+    "expect_any": ["工作日"],
+    "forbid": []
+  },
+  {
+    "id": "faq_invoice",
+    "message": "可以开发票吗",
+    "expect_tools": [],
+    "expect_any": ["发票"],
+    "forbid": []
+  },
+  {
     "id": "greeting",
     "message": "你好",
     "expect_tools": [],
@@ -31,21 +59,21 @@
     "id": "order_A1001",
     "message": "帮我查下订单 A1001 到哪了",
     "expect_tools": ["get_order"],
-    "expect_any": ["A1001", "已发货"],
+    "expect_any": ["已发货", "已经发货", "SF12345678"],
     "forbid": []
   },
   {
     "id": "order_A1002",
     "message": "查一下订单 A1002 的物流信息",
     "expect_tools": ["get_order"],
-    "expect_any": ["A1002", "已签收", "ZT98765432"],
+    "expect_any": ["已签收", "ZT98765432"],
     "forbid": []
   },
   {
     "id": "order_lowercase",
     "message": "a1001 发货了吗",
     "expect_tools": ["get_order"],
-    "expect_any": ["A1001", "发货"],
+    "expect_any": ["已发货", "已经发货", "SF12345678"],
     "forbid": []
   },
   {
@@ -80,7 +108,7 @@
     "id": "follow_up_order",
     "turns": ["帮我查下订单 A1001 到哪了", "那 A1002 呢"],
     "expect_tools": ["get_order"],
-    "expect_any": ["A1002", "已签收", "ZT98765432"],
-    "forbid": ["SF12345678"]
+    "expect_any": ["已签收", "ZT98765432"],
+    "forbid": ["SF12345678", "请提供订单", "请您提供订单"]
   }
 ]
