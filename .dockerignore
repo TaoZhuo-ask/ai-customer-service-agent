@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.en
+*.db
+tests
+eval
+test_llm.py
+check_env.py
